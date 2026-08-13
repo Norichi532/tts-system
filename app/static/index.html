@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>TTS Studio</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f4f7fb;
+        color: #172033;
+        font: 15px system-ui;
+      }
+      main {
+        max-width: 900px;
+        margin: 40px auto;
+        padding: 0 20px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 32px;
+      }
+      .sub {
+        color: #657086;
+        margin: 6px 0 24px;
+      }
+      .card {
+        background: white;
+        border: 1px solid #dde4ef;
+        border-radius: 16px;
+        padding: 20px;
+        margin: 14px 0;
+        box-shadow: 0 8px 30px #16233a0c;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+      }
+      label {
+        display: block;
+        font-weight: 650;
+        margin-bottom: 7px;
+      }
+      select,
+      textarea {
+        width: 100%;
+        border: 1px solid #cbd5e1;
+        border-radius: 9px;
+        padding: 11px;
+        background: white;
+        font: inherit;
+      }
+      textarea {
+        min-height: 170px;
+        resize: vertical;
+      }
+      button {
+        background: #2563eb;
+        color: white;
+        border: 0;
+        border-radius: 9px;
+        padding: 12px 22px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.55;
+      }
+      .action {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+      }
+      .metric {
+        background: #f7f9fc;
+        border-radius: 10px;
+        padding: 14px;
+      }
+      .metric span {
+        display: block;
+        color: #68748a;
+        font-size: 13px;
+      }
+      .metric strong {
+        display: block;
+        font-size: 20px;
+        margin-top: 5px;
+      }
+      .error {
+        color: #c62828;
+      }
+      @media (max-width: 650px) {
+        .grid,
+        .metrics {
+          grid-template-columns: 1fr;
+        }
+        .action {
+          gap: 12px;
+          align-items: flex-start;
+          flex-direction: column;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>TTS Studio</h1>
+      <p class="sub">Kiểm thử giọng nói và theo dõi hiệu năng model.</p>
+      <section class="card grid">
+        <div>
+          <label>Model</label
+          ><select id="model"></select>
+        </div>
+        <div>
+          <label>Ngôn ngữ</label
+          ><select id="language"></select>
+        </div>
+        <div>
+          <label>Giọng nói</label
+          ><select id="voice"></select>
+        </div>
+      </section>
+      <section class="card">
+        <label>Nội dung</label
+        ><textarea id="text">
+Hello, this is a text-to-speech performance test.</textarea
+        >
+        <div class="action">
+          <p id="status">Sẵn sàng</p>
+          <button id="run">▶ Chạy test</button>
+        </div>
+        <audio id="audio" controls style="width: 100%; display: none"></audio>
+      </section>
+      <section class="card">
+        <label>Dữ liệu SLA</label>
+        <div class="metrics" id="metrics"></div>
+      </section>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id),
+        keys = [
+          ["load", "Nạp model"],
+          ["first", "Audio đầu tiên"],
+          ["synthesis", "Tổng tổng hợp"],
+          ["audio", "Độ dài audio"],
+          ["rtf", "RTF (càng thấp càng tốt)"],
+          ["request", "Tổng request"],
+        ];
+      let cfg;
+      function opts(el, data) {
+        el.innerHTML = data
+          .map((x) => `<option value="${x.code ?? x}">${x.name ?? x}</option>`)
+          .join("");
+      }
+      function langs() {
+        let x = cfg[$("model").value];
+        opts($("language"), x);
+        voices();
+      }
+      function voices() {
+        let l = cfg[$("model").value].find(
+          (x) => x.code == $("language").value,
+        );
+        opts($("voice"), l.voices);
+      }
+      function draw(m = {}) {
+        $("metrics").innerHTML = keys
+          .map(
+            ([k, n]) =>
+              `<div class="metric"><span>${n}</span><strong>${m[k] === undefined ? "—" : m[k].toFixed(3) + (k === "rtf" ? "×" : " giây")}</strong></div>`,
+          )
+          .join("");
+      }
+      fetch("/api/config")
+        .then((r) => r.json())
+        .then((x) => {
+          cfg = x;
+          opts($("model"), Object.keys(x));
+          langs();
+        });
+      $("model").onchange = langs;
+      $("language").onchange = voices;
+      draw();
+      $("run").onclick = async () => {
+        const button = $("run");
+        const status = $("status");
+        const requestStarted = performance.now();
+
+        button.disabled = true;
+        status.className = "";
+        status.textContent = "Đang tạo và stream âm thanh…";
+        draw();
+
+        const audioContext = new AudioContext();
+        await audioContext.resume();
+
+        let nextPlayTime = audioContext.currentTime;
+        let firstPlaybackTime = null;
+
+        try {
+          const response = await fetch("/api/synthesize", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              model: $("model").value,
+              language: $("language").value,
+              voice: $("voice").value,
+              text: $("text").value,
+            }),
+          });
+
+          if (!response.ok) {
+            throw new Error("Server không thể tạo âm thanh.");
+          }
+
+          if (!response.body) {
+            throw new Error("Trình duyệt không hỗ trợ streaming.");
+          }
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+
+          let pendingText = "";
+
+          while (true) {
+            const { value, done } = await reader.read();
+
+            if (done) {
+              break;
+            }
+
+            pendingText += decoder.decode(value, {
+              stream: true,
+            });
+
+            const lines = pendingText.split("\n");
+            pendingText = lines.pop() || "";
+
+            for (const line of lines) {
+              if (!line.trim()) {
+                continue;
+              }
+
+              const message = JSON.parse(line);
+
+              if (message.type === "audio") {
+                const binaryString = atob(message.data);
+                const wavBytes = new Uint8Array(binaryString.length);
+
+                for (let index = 0; index < binaryString.length; index++) {
+                  wavBytes[index] = binaryString.charCodeAt(index);
+                }
+
+                const decodedAudio = await audioContext.decodeAudioData(
+                  wavBytes.buffer,
+                );
+
+                const source = audioContext.createBufferSource();
+
+                source.buffer = decodedAudio;
+                source.connect(audioContext.destination);
+
+                const playTime = Math.max(
+                  nextPlayTime,
+                  audioContext.currentTime + 0.03,
+                );
+
+                source.start(playTime);
+
+                if (firstPlaybackTime === null) {
+                  firstPlaybackTime =
+                    (performance.now() - requestStarted) / 1000;
+
+                  status.textContent =
+                    `Đang phát — latency thực: ` +
+                    `${firstPlaybackTime.toFixed(3)} giây`;
+                }
+
+                nextPlayTime = playTime + decodedAudio.duration;
+              }
+
+              if (message.type === "complete") {
+                const metrics = message.metrics;
+
+                metrics.request = (performance.now() - requestStarted) / 1000;
+
+                // Đây là latency trình duyệt thực sự nghe.
+                if (firstPlaybackTime !== null) {
+                  metrics.first = firstPlaybackTime;
+                }
+
+                draw(metrics);
+                status.textContent = "Hoàn tất streaming";
+              }
+
+              if (message.type === "error") {
+                throw new Error(message.error);
+              }
+            }
+          }
+        } catch (error) {
+          status.className = "error";
+          status.textContent = error.message;
+        } finally {
+          button.disabled = false;
+        }
+      };
+    </script>
+  </body>
+</html>
