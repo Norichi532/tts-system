@@ -163,7 +163,7 @@ Kết quả mong đợi:
 
 1. Warm-up các pipeline và voice thường dùng khi server khởi động.
 2. Kiểm tra CUDA và chạy inference trên GPU nếu có.
-3. Đo riêng thời gian tải model, thời gian server tạo chunk đầu và thời gian trình duyệt phát chunk đầu.
+3. [x] Đo riêng thời gian tải model, thời gian server tạo chunk đầu và thời gian trình duyệt phát chunk đầu.
 4. Điều chỉnh `max_words` và `max_chars` để cân bằng latency với độ tự nhiên.
 5. Loại bỏ Base64 để giảm kích thước truyền tải, dùng binary streaming hoặc WebSocket khi cần.
 6. Thêm hàng đợi và khóa inference nếu có nhiều request đồng thời.

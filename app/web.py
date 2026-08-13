@@ -77,6 +77,9 @@ class TTSApplication:
 
                     engine = app.engines[model_name]
 
+                    request_started = perf_counter()
+                    model_load_seconds = engine.ensure_pipeline(language)
+
                     self.send_response(200)
                     self.send_header(
                         "Content-Type",
@@ -87,8 +90,8 @@ class TTSApplication:
                     self.send_header("X-Content-Type-Options", "nosniff")
                     self.end_headers()
 
-                    started = perf_counter()
-                    first_audio_seconds = 0.0
+                    inference_started = perf_counter()
+                    server_first_chunk_seconds = 0.0
                     total_audio_seconds = 0.0
                     chunk_count = 0
 
@@ -98,7 +101,7 @@ class TTSApplication:
                         voice=voice,
                     ):
                         if chunk_count == 0:
-                            first_audio_seconds = perf_counter() - started
+                            server_first_chunk_seconds = perf_counter() - request_started
 
                         audio_seconds = len(audio) / engine.sample_rate
                         total_audio_seconds += audio_seconds
@@ -131,7 +134,8 @@ class TTSApplication:
                         self._write_stream_chunk(message_bytes)
                         chunk_count += 1
 
-                    synthesis_seconds = perf_counter() - started
+                    synthesis_seconds = perf_counter() - inference_started
+                    server_total_seconds = perf_counter() - request_started
 
                     if chunk_count == 0:
                         raise RuntimeError(
@@ -141,9 +145,10 @@ class TTSApplication:
                     final_message = {
                         "type": "complete",
                         "metrics": {
-                            "load": 0.0,
-                            "first": first_audio_seconds,
+                            "model_load": model_load_seconds,
+                            "server_first_chunk": server_first_chunk_seconds,
                             "synthesis": synthesis_seconds,
+                            "server_total": server_total_seconds,
                             "audio": total_audio_seconds,
                             "rtf": (
                                 synthesis_seconds / total_audio_seconds

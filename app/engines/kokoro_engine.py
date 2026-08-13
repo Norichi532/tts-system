@@ -66,6 +66,14 @@ class KokoroEngine:
 
     def __init__(self) -> None:
         self._pipelines: dict[str, KPipeline] = {}
+
+    def ensure_pipeline(self, language: str) -> float:
+        """Nạp pipeline nếu cần và trả về thời gian nạp."""
+        started = perf_counter()
+        if language not in self._pipelines:
+            self._pipelines[language] = KPipeline(lang_code=language)
+        return perf_counter() - started
+
     def warm_up(
         self,
         language: str = "a",
@@ -94,8 +102,7 @@ class KokoroEngine:
         voice: str,
     ) -> Iterator[np.ndarray]:
         """Trả từng chunk audio ngay khi Kokoro xử lý xong."""
-        if language not in self._pipelines:
-            self._pipelines[language] = KPipeline(lang_code=language)
+        self.ensure_pipeline(language)
 
         pipeline = self._pipelines[language]
 

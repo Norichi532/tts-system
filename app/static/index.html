@@ -190,6 +190,20 @@ Hello, this is a text-to-speech performance test.</textarea
       $("model").onchange = langs;
       $("language").onchange = voices;
       draw();
+      keys.splice(
+        0,
+        keys.length,
+        ["model_load", "Nạp model (server)"],
+        ["server_first_chunk", "Chunk đầu (server)"],
+        ["browser_first_chunk", "Chunk đầu (browser)"],
+        ["browser_first_playback", "Bắt đầu phát (browser)"],
+        ["synthesis", "Tổng tổng hợp"],
+        ["server_total", "Tổng xử lý server"],
+        ["audio", "Độ dài audio"],
+        ["rtf", "RTF (càng thấp càng tốt)"],
+        ["request", "Tổng request"],
+      );
+      draw();
       $("run").onclick = async () => {
         const button = $("run");
         const status = $("status");
@@ -205,6 +219,7 @@ Hello, this is a text-to-speech performance test.</textarea
 
         let nextPlayTime = audioContext.currentTime;
         let firstPlaybackTime = null;
+        let firstChunkReceivedTime = null;
 
         try {
           const response = await fetch("/api/synthesize", {
@@ -255,6 +270,11 @@ Hello, this is a text-to-speech performance test.</textarea
               const message = JSON.parse(line);
 
               if (message.type === "audio") {
+                if (firstChunkReceivedTime === null) {
+                  firstChunkReceivedTime =
+                    (performance.now() - requestStarted) / 1000;
+                }
+
                 const binaryString = atob(message.data);
                 const wavBytes = new Uint8Array(binaryString.length);
 
@@ -294,6 +314,8 @@ Hello, this is a text-to-speech performance test.</textarea
                 const metrics = message.metrics;
 
                 metrics.request = (performance.now() - requestStarted) / 1000;
+                metrics.browser_first_chunk = firstChunkReceivedTime;
+                metrics.browser_first_playback = firstPlaybackTime;
 
                 // Đây là latency trình duyệt thực sự nghe.
                 if (firstPlaybackTime !== null) {
