@@ -66,7 +66,27 @@ class KokoroEngine:
 
     def __init__(self) -> None:
         self._pipelines: dict[str, KPipeline] = {}
+    def warm_up(
+        self,
+        language: str = "a",
+        voice: str = "af_heart",
+    ) -> float:
+        """
+        Nạp pipeline và chạy một inference ngắn.
 
+        Trả về tổng thời gian warm-up.
+        """
+        started = perf_counter()
+
+        # Duyệt hết generator để inference thực sự được thực hiện.
+        for _ in self.synthesize_stream(
+            text="Hello.",
+            language=language,
+            voice=voice,
+        ):
+            pass
+
+        return perf_counter() - started
     def synthesize_stream(
         self,
         text: str,

@@ -20,7 +20,31 @@ class TTSApplication:
         self.host, self.port = host, port
         self.engines = create_engines()
 
+    def warm_up(self) -> None:
+        print("[TTS] Đang warm-up model...")
+
+        engine = self.engines.get("Kokoro")
+
+        if engine is None:
+            print("[TTS] Không tìm thấy Kokoro để warm-up.")
+            return
+
+        try:
+            elapsed = engine.warm_up(
+                language="a",
+                voice="af_heart",
+            )
+
+            print(
+                f"[TTS] Warm-up Kokoro hoàn tất "
+                f"trong {elapsed:.3f} giây."
+            )
+        except Exception as exc:
+            # Warm-up lỗi không nên làm server dừng hoàn toàn.
+            print(f"[TTS] Warm-up thất bại: {exc}")
+
     def run(self) -> None:
+        self.warm_up()
         app = self
 
         class Handler(BaseHTTPRequestHandler):
